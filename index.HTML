@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Nen Pulse: Phantom Survivor</title>
+    <style>
+        body { margin: 0; background: #0a0a0a; color: #00ffcc; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 10px; pointer-events: none; }
+        #score { font-size: 24px; font-weight: bold; text-shadow: 0 0 10px #00ffcc; }
+        #level { font-size: 16px; opacity: 0.8; }
+        #game-over { 
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; display: none; background: rgba(0,0,0,0.9); padding: 20px; border: 2px solid #00ffcc;
+        }
+        button { 
+            padding: 10px 20px; font-size: 18px; background: #00ffcc; border: none; 
+            color: #000; font-weight: bold; cursor: pointer; margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="score">Score: 0</div>
+        <div id="level">Level: 1 (Initiate)</div>
+    </div>
+
+    <div id="game-over">
+        <h1>GAME OVER</h1>
+        <p id="final-score"></p>
+        <button onclick="resetGame()">TANTANG LAGI</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const levelEl = document.getElementById('level');
+        const gameOverEl = document.getElementById('game-over');
+        const finalScoreEl = document.getElementById('final-score');
+
+        let width, height, player, projectiles, orbs, particles, score, level, gameActive, frame;
+
+        function init() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            player = { x: width / 2, y: height / 2, radius: 12, color: '#00ffcc' };
+            projectiles = [];
+            orbs = [];
+            particles = [];
+            score = 0;
+            level = 1;
+            gameActive = true;
+            frame = 0;
+            gameOverEl.style.display = 'none';
+            animate();
+        }
+
+        function spawnProjectile() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            if (side === 0) { x = Math.random() * width; y = -20; }
+            else if (side === 1) { x = width + 20; y = Math.random() * height; }
+            else if (side === 2) { x = Math.random() * width; y = height + 20; }
+            else { x = -20; y = Math.random() * height; }
+
+            const angle = Math.atan2(player.y - y, player.x - x);
+            const speed = 2 + (level * 0.5);
+            projectiles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, radius: 5 });
+        }
+
+        function spawnOrb() {
+            orbs.push({ 
+                x: Math.random() * (width - 40) + 20, 
+                y: Math.random() * (height - 40) + 20, 
+                radius: 8 
+            });
+        }
+
+        function createParticles(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x, y, vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*10,
+                    life: 20, color
+                });
+            }
+        }
+
+        function drawPlayer() {
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = player.color;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function update() {
+            frame++;
+            if (frame % Math.max(10, 40 - level * 2) === 0) spawnProjectile();
+            if (frame % 100 === 0) spawnOrb();
+
+            // Move Projectiles
+            projectiles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                
+                // Collision with player
+                const dist = Math.hypot(player.x - p.x, player.y - p.y);
+                if (dist < player.radius + p.radius) {
+                    gameActive = false;
+                }
+
+                // Remove out of bounds
+                if (p.x < -50 || p.x > width + 50 || p.y < -50 || p.y > height + 50) {
+                    projectiles.splice(i, 1);
+                }
+            });
+
+            // Check Orbs
+            orbs.forEach((o, i) => {
+                const dist = Math.hypot(player.x - o.x, player.y - o.y);
+                if (dist < player.radius + o.radius) {
+                    orbs.splice(i, 1);
+                    score += 10;
+                    createParticles(o.x, o.y, '#fff');
+                    if (score % 50 === 0) {
+                        level++;
+                        levelEl.innerText = `Level: ${level} (${level > 5 ? 'Hunter' : 'Initiate'})`;
+                    }
+                    scoreEl.innerText = `Score: ${score}`;
+                }
+            });
+
+            // Particles life
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life--;
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.2)'; // Motion blur effect
+            ctx.fillRect(0, 0, width, height);
+
+            drawPlayer();
+
+            ctx.fillStyle = '#ff4444';
+            projectiles.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.fillStyle = '#fff';
+            orbs.forEach(o => {
+                ctx.beginPath();
+                ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life / 20;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        function animate() {
+            if (!gameActive) {
+                gameOverEl.style.display = 'block';
+                finalScoreEl.innerText = `Skor Akhir: ${score} | Level: ${level}`;
+                return;
+            }
+            update();
+            draw();
+            requestAnimationFrame(animate);
+        }
+
+        // Controls
+        window.addEventListener('mousemove', e => {
+            player.x = e.clientX;
+            player.y = e.clientY;
+        });
+
+        window.addEventListener('touchmove', e => {
+            player.x = e.touches[0].clientX;
+            player.y = e.touches[0].clientY;
+            e.preventDefault();
+        }, {passive: false});
+
+        function resetGame() {
+            init();
+        }
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        init();
+    </script>
+</body>
+</html>
